@@ -15,6 +15,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.Collections;
 import java.util.Map;
@@ -70,6 +71,10 @@ public final class SettingsHook {
             SharedPreferences.OnSharedPreferenceChangeListener>
             VOLUME_LISTENERS = Collections.synchronizedMap(
             new WeakHashMap<>());
+    private static final Map<Activity,
+            SharedPreferences.OnSharedPreferenceChangeListener>
+            DARK_MODE_LISTENERS = Collections.synchronizedMap(
+            new WeakHashMap<>());
 
     private SettingsHook() {
     }
@@ -108,8 +113,9 @@ public final class SettingsHook {
                         @Override
                         protected void afterHookedMethod(
                                 MethodHookParam param) {
-                            unregisterVolumeListener(
-                                    (Activity) param.thisObject);
+                            Activity activity = (Activity) param.thisObject;
+                            unregisterVolumeListener(activity);
+                            unregisterDarkModeListener(activity);
                         }
                     });
             XposedBridge.log(TAG
@@ -205,6 +211,76 @@ public final class SettingsHook {
         dividerLp.setMarginStart(pxX54);
         divider.setLayoutParams(dividerLp);
 
+        int darkClickAreaId = View.generateViewId();
+        View darkClickArea = new View(activity);
+        darkClickArea.setId(darkClickAreaId);
+        darkClickArea.setTag("bettermsyk_force_dark_row");
+        try {
+            darkClickArea.setBackground(resources.getDrawable(
+                    sDrawTransOrFafafa, null));
+        } catch (Throwable ignored) {
+        }
+        RelativeLayout.LayoutParams darkAreaLp =
+                new RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, pxY120);
+        darkAreaLp.addRule(RelativeLayout.BELOW, dividerId);
+        darkClickArea.setLayoutParams(darkAreaLp);
+
+        TextView darkLabel = new TextView(activity);
+        darkLabel.setId(View.generateViewId());
+        darkLabel.setText("深色模式");
+        darkLabel.setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX, textSize);
+        darkLabel.setTextColor(textColor);
+        darkLabel.setGravity(Gravity.CENTER_VERTICAL);
+        try {
+            darkLabel.setCompoundDrawablesWithIntrinsicBounds(
+                    resources.getDrawable(sDrawMyImgEye, null), null, null, null);
+        } catch (Throwable ignored) {
+        }
+        darkLabel.setCompoundDrawablePadding(pxX18);
+        RelativeLayout.LayoutParams darkLabelLp =
+                new RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, pxY120);
+        darkLabelLp.addRule(RelativeLayout.BELOW, dividerId);
+        darkLabel.setLayoutParams(darkLabelLp);
+
+        FrameLayout darkToggle = new FrameLayout(activity);
+        darkToggle.setId(View.generateViewId());
+        try {
+            darkToggle.setBackground(resources.getDrawable(
+                    sDrawD8d8d8Green24, null));
+        } catch (Throwable ignored) {
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(Color.parseColor("#D8D8D8"));
+            background.setCornerRadius(24f);
+            darkToggle.setBackground(background);
+        }
+        RelativeLayout.LayoutParams darkToggleLp =
+                new RelativeLayout.LayoutParams(pxX96, pxY48);
+        darkToggleLp.addRule(RelativeLayout.ALIGN_PARENT_END);
+        darkToggleLp.addRule(RelativeLayout.BELOW, dividerId);
+        darkToggleLp.topMargin = pxY36;
+        darkToggle.setLayoutParams(darkToggleLp);
+        darkToggle.setPadding(pxY3, pxY3, pxY3, pxY3);
+        ImageView darkOff = createToggleBall(
+                activity, resources, pxY42, Gravity.START);
+        ImageView darkOn = createToggleBall(
+                activity, resources, pxY42, Gravity.END);
+        darkToggle.addView(darkOff);
+        darkToggle.addView(darkOn);
+
+        int darkDividerId = View.generateViewId();
+        View darkDivider = new View(activity);
+        darkDivider.setId(darkDividerId);
+        darkDivider.setBackgroundColor(lineColor);
+        RelativeLayout.LayoutParams darkDividerLp =
+                new RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, pxY1);
+        darkDividerLp.addRule(RelativeLayout.BELOW, darkClickAreaId);
+        darkDividerLp.setMarginStart(pxX54);
+        darkDivider.setLayoutParams(darkDividerLp);
+
         int volumeClickAreaId = View.generateViewId();
         View volumeClickArea = new View(activity);
         volumeClickArea.setId(volumeClickAreaId);
@@ -217,7 +293,7 @@ public final class SettingsHook {
         RelativeLayout.LayoutParams areaLp =
                 new RelativeLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, pxY120);
-        areaLp.addRule(RelativeLayout.BELOW, dividerId);
+        areaLp.addRule(RelativeLayout.BELOW, darkDividerId);
         volumeClickArea.setLayoutParams(areaLp);
 
         TextView volumeLabel = new TextView(activity);
@@ -236,7 +312,7 @@ public final class SettingsHook {
         RelativeLayout.LayoutParams labelLp =
                 new RelativeLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, pxY120);
-        labelLp.addRule(RelativeLayout.BELOW, dividerId);
+        labelLp.addRule(RelativeLayout.BELOW, darkDividerId);
         volumeLabel.setLayoutParams(labelLp);
 
         FrameLayout volumeToggle = new FrameLayout(activity);
@@ -253,7 +329,7 @@ public final class SettingsHook {
         RelativeLayout.LayoutParams toggleLp =
                 new RelativeLayout.LayoutParams(pxX96, pxY48);
         toggleLp.addRule(RelativeLayout.ALIGN_PARENT_END);
-        toggleLp.addRule(RelativeLayout.BELOW, dividerId);
+        toggleLp.addRule(RelativeLayout.BELOW, darkDividerId);
         toggleLp.topMargin = pxY36;
         volumeToggle.setLayoutParams(toggleLp);
         volumeToggle.setPadding(pxY3, pxY3, pxY3, pxY3);
@@ -266,6 +342,10 @@ public final class SettingsHook {
         volumeToggle.addView(volumeOn);
 
         parent.addView(divider);
+        parent.addView(darkClickArea);
+        parent.addView(darkLabel);
+        parent.addView(darkToggle);
+        parent.addView(darkDivider);
         parent.addView(volumeClickArea);
         parent.addView(volumeLabel);
         parent.addView(volumeToggle);
@@ -273,6 +353,28 @@ public final class SettingsHook {
                 parent, originalChildCount,
                 sIdViewProtectEyeMode, volumeClickAreaId);
         injectHiddenPageEntries(activity);
+
+        updateToggleUI(
+                darkOff, darkOn, darkToggle,
+                DarkModeHook.isEnabled(activity));
+        View.OnClickListener darkListener = view -> {
+            boolean enabled = !DarkModeHook.isEnabled(activity);
+            if (DarkModeHook.followsSystem(activity)) {
+                Toast.makeText(activity, "当前正跟随系统深浅色", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!DarkModeHook.setEnabled(activity, enabled)) {
+                Toast.makeText(activity, "深浅色切换失败，请查看模块日志",
+                        Toast.LENGTH_SHORT).show();
+            }
+            updateToggleUI(
+                    darkOff, darkOn, darkToggle,
+                    DarkModeHook.isEnabled(activity));
+        };
+        darkClickArea.setOnClickListener(darkListener);
+        darkToggle.setOnClickListener(darkListener);
+        registerDarkModeListener(
+                activity, darkOff, darkOn, darkToggle);
 
         updateToggleUI(
                 volumeOff, volumeOn, volumeToggle,
@@ -312,6 +414,37 @@ public final class SettingsHook {
                 horizontalGravity | Gravity.CENTER_VERTICAL;
         ball.setLayoutParams(layoutParams);
         return ball;
+    }
+
+    private static void registerDarkModeListener(
+            Activity activity, ImageView off, ImageView on,
+            FrameLayout toggle) {
+        unregisterDarkModeListener(activity);
+        SharedPreferences preferences = activity.getSharedPreferences(
+                SP_FILE, Context.MODE_PRIVATE);
+        SharedPreferences.OnSharedPreferenceChangeListener listener =
+                (sharedPreferences, key) -> {
+                    if (!DarkModeHook.isDisplayPreference(key)) {
+                        return;
+                    }
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isFinishing()) {
+                            updateToggleUI(off, on, toggle, DarkModeHook.isEnabled(activity));
+                        }
+                    });
+                };
+        DARK_MODE_LISTENERS.put(activity, listener);
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    private static void unregisterDarkModeListener(Activity activity) {
+        SharedPreferences.OnSharedPreferenceChangeListener listener =
+                DARK_MODE_LISTENERS.remove(activity);
+        if (listener != null) {
+            activity.getSharedPreferences(
+                            SP_FILE, Context.MODE_PRIVATE)
+                    .unregisterOnSharedPreferenceChangeListener(listener);
+        }
     }
 
     private static void registerVolumeListener(

@@ -22,6 +22,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -115,6 +116,10 @@ public final class ModuleSettingsHook {
             Executors.newSingleThreadExecutor();
     private static final Map<Activity, SplashSettingsController> CONTROLLERS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity,
+            SharedPreferences.OnSharedPreferenceChangeListener>
+            DARK_MODE_LISTENERS = Collections.synchronizedMap(
+            new WeakHashMap<>());
     private static volatile boolean legacyDebugMigrationChecked;
     private static volatile boolean customSerialMigrationChecked;
 
@@ -169,7 +174,9 @@ public final class ModuleSettingsHook {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             if (param.thisObject instanceof Activity) {
-                                CONTROLLERS.remove((Activity) param.thisObject);
+                                Activity activity = (Activity) param.thisObject;
+                                CONTROLLERS.remove(activity);
+                                unregisterDarkModeListener(activity);
                             }
                         }
                     }
@@ -614,6 +621,22 @@ public final class ModuleSettingsHook {
                 activity, content,
                 "个性化",
                 "调整开屏、首页布局和界面显示身份。");
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                DarkModeHook.KEY_FORCE_DARK,
+                "深色模式",
+                "使用强制深色适配美师优课界面，与“我的”页面开关联动",
+                "手动使用浅色模式",
+                "深色模式已开启",
+                "深色模式已关闭");
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                DarkModeHook.KEY_FOLLOW_SYSTEM,
+                "跟随系统深浅色",
+                "深色模式随系统自动切换",
+                "手动控制深色模式",
+                "已开启跟随系统",
+                "已恢复手动控制");
         SplashSettingsController splashController =
                 new SplashSettingsController(activity, content);
         CONTROLLERS.put(activity, splashController);
@@ -893,6 +916,45 @@ public final class ModuleSettingsHook {
         return null;
     }
 
+    private static void registerDarkModeListener(
+            Activity activity, SharedPreferences preferences,
+            Switch toggle, TextView summary,
+            String enabledSummary, String disabledSummary,
+            CompoundButton.OnCheckedChangeListener changeListener) {
+        unregisterDarkModeListener(activity);
+        SharedPreferences.OnSharedPreferenceChangeListener listener =
+                (sharedPreferences, key) -> {
+                    if (!DarkModeHook.isDisplayPreference(key)) {
+                        return;
+                    }
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing()) {
+                            return;
+                        }
+                        boolean enabled = DarkModeHook.isEnabled(activity);
+                        toggle.setEnabled(!DarkModeHook.followsSystem(activity));
+                        if (toggle.isChecked() != enabled) {
+                            toggle.setOnCheckedChangeListener(null);
+                            toggle.setChecked(enabled);
+                            toggle.setOnCheckedChangeListener(changeListener);
+                        }
+                        summary.setText(enabled
+                                ? enabledSummary : disabledSummary);
+                    });
+                };
+        DARK_MODE_LISTENERS.put(activity, listener);
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    private static void unregisterDarkModeListener(Activity activity) {
+        SharedPreferences.OnSharedPreferenceChangeListener listener =
+                DARK_MODE_LISTENERS.remove(activity);
+        if (listener != null) {
+            activity.getSharedPreferences(SP_FILE, Context.MODE_PRIVATE)
+                    .unregisterOnSharedPreferenceChangeListener(listener);
+        }
+    }
+
     private static void buildBooleanSwitchSetting(
             Activity activity, LinearLayout content,
             SharedPreferences preferences, String key, String titleText,
@@ -956,21 +1018,45 @@ public final class ModuleSettingsHook {
         switchLp.leftMargin = dp(activity, 18);
         card.addView(toggle, switchLp);
 
-        boolean enabled = preferences.getBoolean(key, false);
+        boolean isDarkSwitch = DarkModeHook.KEY_FORCE_DARK.equals(key);
+        boolean enabled = isDarkSwitch ? DarkModeHook.isEnabled(activity)
+                : preferences.getBoolean(key, false);
+        toggle.setEnabled(!isDarkSwitch || !DarkModeHook.followsSystem(activity));
         toggle.setChecked(enabled);
         summary.setText(enabled ? enabledSummary : disabledSummary);
-        toggle.setOnCheckedChangeListener((buttonView, checked) -> {
+        CompoundButton.OnCheckedChangeListener[] changeListenerRef =
+                new CompoundButton.OnCheckedChangeListener[1];
+        changeListenerRef[0] = (buttonView, checked) -> {
             summary.setText(checked ? enabledSummary : disabledSummary);
             if (linkedSettings != null
                     && linkedSettings.isSyncing()) {
                 return;
             }
-            SharedPreferences.Editor editor =
-                    preferences.edit().putBoolean(key, checked);
-            if (KEY_CUSTOM_SERIAL.equals(key) && !checked) {
-                editor.putBoolean(KEY_MULTI_USER_LOGIN, false);
+
+            boolean saved = true;
+            if (DarkModeHook.KEY_FORCE_DARK.equals(key)) {
+                saved = DarkModeHook.setEnabled(activity, checked);
+            } else if (DarkModeHook.KEY_FOLLOW_SYSTEM.equals(key)) {
+                saved = DarkModeHook.setFollowSystem(activity, checked);
+            } else {
+                SharedPreferences.Editor editor =
+                        preferences.edit().putBoolean(key, checked);
+                if (KEY_CUSTOM_SERIAL.equals(key) && !checked) {
+                    editor.putBoolean(KEY_MULTI_USER_LOGIN, false);
+                }
+                editor.apply();
             }
-            editor.apply();
+            if (!saved) {
+                boolean actual = isDarkSwitch ? DarkModeHook.isEnabled(activity)
+                        : preferences.getBoolean(key, false);
+                buttonView.setOnCheckedChangeListener(null);
+                buttonView.setChecked(actual);
+                summary.setText(actual ? enabledSummary : disabledSummary);
+                buttonView.setOnCheckedChangeListener(changeListenerRef[0]);
+                Toast.makeText(activity, "深浅色切换失败，请查看模块日志",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (KEY_CUSTOM_SERIAL.equals(key)
                     && !checked
                     && linkedSettings != null) {
@@ -981,12 +1067,19 @@ public final class ModuleSettingsHook {
                     Toast.LENGTH_SHORT).show();
             ModuleLog.log(TAG + " setting changed: "
                     + key + "=" + checked);
-        });
+        };
+        toggle.setOnCheckedChangeListener(changeListenerRef[0]);
         card.setOnClickListener(v ->
-                toggle.setChecked(!toggle.isChecked()));
+                { if (toggle.isEnabled()) toggle.setChecked(!toggle.isChecked()); });
         if (KEY_CUSTOM_SERIAL.equals(key)
                 && linkedSettings != null) {
             linkedSettings.registerCustomSerial(toggle);
+        }
+        if (DarkModeHook.KEY_FORCE_DARK.equals(key)) {
+            registerDarkModeListener(
+                    activity, preferences, toggle, summary,
+                    enabledSummary, disabledSummary,
+                    changeListenerRef[0]);
         }
     }
 

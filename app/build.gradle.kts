@@ -35,4 +35,5 @@ android {
 dependencies {
     // Xposed API — compileOnly，不打包进 APK，由 LSPosed 框架在运行时提供
     compileOnly("de.robv.android.xposed:api:82")
+    implementation("androidx.webkit:webkit:1.18.0")
 }
