@@ -624,6 +624,11 @@ public final class ModuleSettingsHook {
                 "按原方式搜索作业",
                 "已开启作业 ID 跳转",
                 "已关闭作业 ID 跳转");
+        buildBooleanSwitchSetting(activity, content, preferences,
+                HomeworkBatchSubmitHook.KEY, "显示一键提交按钮",
+                "短按提交阅读材料，长按提交所有类型（答题卡空交），均需确认",
+                "隐藏一键提交按钮",
+                "已显示一键提交按钮", "已隐藏一键提交按钮");
 
         addSettingsSectionHeader(
                 activity, content,
