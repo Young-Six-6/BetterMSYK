@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -80,6 +81,7 @@ public final class SettingsHook {
     }
 
     public static void init(XC_LoadPackage.LoadPackageParam lpparam) {
+        hookTeacherSettingsEntry(lpparam.classLoader);
         XposedBridge.log(TAG
                 + " SettingsHook.init() — registering hidden tools entry...");
         try {
@@ -481,6 +483,91 @@ public final class SettingsHook {
      * 在原“关于平台”下方依次插入隐藏工具页入口。两个页面均复用目标应用的
      * 关于页面作为容器，以保留原生标题栏、返回按钮及 LSPatch 兼容性。
      */
+    private static void hookTeacherSettingsEntry(ClassLoader loader) {
+        try {
+            Class<?> fragment = CompatReflect.findClass(
+                    "com.zdsoft.newsquirrel.android.activity.teacher.PersonalCenterFragment", loader);
+            XposedBridge.hookAllMethods(fragment, "onCreateView", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.getResult() instanceof View)) {
+                        return;
+                    }
+                    View root = (View) param.getResult();
+                    Object host = CompatReflect.callMethod(param.thisObject, "getActivity");
+                    if (!(host instanceof Activity)) {
+                        return;
+                    }
+                    Activity activity = (Activity) host;
+                    int passwordId = root.getResources().getIdentifier(
+                            "change_password", "id", activity.getPackageName());
+                    View password = root.findViewById(passwordId);
+                    if (!(password instanceof LinearLayout)
+                            || !(password.getParent() instanceof LinearLayout)) {
+                        return;
+                    }
+                    LinearLayout parent = (LinearLayout) password.getParent();
+                    if (parent.findViewWithTag("bettermsyk.teacherSettings") != null) {
+                        return;
+                    }
+                    LinearLayout row = new LinearLayout(activity);
+                    row.setTag("bettermsyk.teacherSettings");
+                    LinearLayout template = (LinearLayout) password;
+                    for (int i = 0; i < template.getChildCount(); i++) {
+                        View child = template.getChildAt(i);
+                        View copy;
+                        if (child instanceof TextView) {
+                            TextView label = new TextView(activity);
+                            TextView source = (TextView) child;
+                            label.setText("模块设置");
+                            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, source.getTextSize());
+                            label.setTextColor(source.getTextColors());
+                            label.setGravity(source.getGravity());
+                            copy = label;
+                        } else if (child instanceof ImageView) {
+                            ImageView icon = new ImageView(activity);
+                            Drawable drawable = ((ImageView) child).getDrawable();
+                            if (drawable != null && drawable.getConstantState() != null) {
+                                icon.setImageDrawable(drawable.getConstantState()
+                                        .newDrawable(activity.getResources()).mutate());
+                            }
+                            if (i == 0) {
+                                int settingsIcon = activity.getResources().getIdentifier(
+                                        "mine_img_about", "drawable", activity.getPackageName());
+                                if (settingsIcon != 0) {
+                                    icon.setImageResource(settingsIcon);
+                                }
+                            }
+                            copy = icon;
+                        } else {
+                            continue;
+                        }
+                        row.addView(copy, new LinearLayout.LayoutParams(
+                                (LinearLayout.LayoutParams) child.getLayoutParams()));
+                    }
+                    int index = parent.indexOfChild(password);
+                    parent.addView(row, index, new LinearLayout.LayoutParams(
+                            (LinearLayout.LayoutParams) password.getLayoutParams()));
+                    row.setOnClickListener(v -> openHiddenPage(activity, EXTRA_MODULE_SETTINGS));
+                    row.setForceDarkAllowed(DarkModeHook.isEnabled(activity));
+                    View separator = parent.getChildAt(index + 2);
+                    if (separator != null && separator.getClass() == View.class
+                            && separator.getBackground() != null
+                            && separator.getBackground().getConstantState() != null) {
+                        View divider = new View(activity);
+                        divider.setBackground(separator.getBackground().getConstantState()
+                                .newDrawable(activity.getResources()).mutate());
+                        parent.addView(divider, index + 1, new LinearLayout.LayoutParams(
+                                (LinearLayout.LayoutParams) separator.getLayoutParams()));
+                        divider.setForceDarkAllowed(DarkModeHook.isEnabled(activity));
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            ModuleLog.log(TAG + " teacher settings entry hook failed: " + t.getClass().getSimpleName());
+        }
+    }
+
     private static void injectHiddenPageEntries(Activity activity) {
         View aboutView = activity.findViewById(sIdViewAboutUs);
         if (aboutView == null
