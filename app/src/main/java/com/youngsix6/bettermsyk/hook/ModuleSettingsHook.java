@@ -616,6 +616,14 @@ public final class ModuleSettingsHook {
                 "作业列表不额外显示 homeworkId",
                 "作业 ID 显示已启用",
                 "作业 ID 显示已关闭");
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                HomeworkIdSearchHook.KEY_ENABLED,
+                "搜索框允许id跳转",
+                "学生端「已结束」搜索框支持输入 id12345 跳转",
+                "按原方式搜索作业",
+                "已开启作业 ID 跳转",
+                "已关闭作业 ID 跳转");
 
         addSettingsSectionHeader(
                 activity, content,
