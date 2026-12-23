@@ -636,6 +636,12 @@ public final class ModuleSettingsHook {
                 activity, content,
                 "个性化",
                 "调整配色、开屏、首页布局和界面显示身份。");
+        buildBooleanSwitchSetting(activity, content, preferences,
+                PortraitLayoutHook.KEY, "跟随系统竖屏",
+                "跟随系统旋转；修改原应用的 Manifest 可减少进页时的方向闪动",
+                "默认关闭；修改原应用的 Manifest 可减少进页时的方向闪动",
+                "已启用跟随系统竖屏，返回主界面后生效",
+                "已恢复原版屏幕方向");
         buildBooleanSwitchSetting(
                 activity, content, preferences,
                 DarkModeHook.KEY_FORCE_DARK,
