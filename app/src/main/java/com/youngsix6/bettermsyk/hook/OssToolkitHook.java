@@ -92,6 +92,12 @@ public final class OssToolkitHook {
             View title = titleId == 0 ? null : activity.findViewById(titleId);
             if (title instanceof TextView) {
                 ((TextView) title).setText("OSS ToolKit");
+            } else if (title != null) {
+                try {
+                    CompatReflect.callMethod(title, "setText", "OSS ToolKit");
+                } catch (IllegalStateException e) {
+                    ModuleLog.log(TAG + " OSS ToolKit title update failed: " + e.getMessage());
+                }
             }
 
             View content = activity.findViewById(android.R.id.content);
