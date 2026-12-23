@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
@@ -110,6 +111,7 @@ public final class ModuleSettingsHook {
     private static final String KEY_CUSTOM_SPLASH_NAME = "customSplashName";
     private static final String CUSTOM_SPLASH_DIRECTORY = "bettermsyk";
     private static final String CUSTOM_SPLASH_FILE = "custom_splash_image";
+    private static final String ACCENT_ACTION_TAG = "bettermsyk_accent_action";
     private static final int PICK_SPLASH_REQUEST = 0x6F54;
     private static final int MAX_SPLASH_BYTES = 30 * 1024 * 1024;
     private static final ExecutorService IO_EXECUTOR =
@@ -633,7 +635,7 @@ public final class ModuleSettingsHook {
         addSettingsSectionHeader(
                 activity, content,
                 "个性化",
-                "调整开屏、首页布局和界面显示身份。");
+                "调整配色、开屏、首页布局和界面显示身份。");
         buildBooleanSwitchSetting(
                 activity, content, preferences,
                 DarkModeHook.KEY_FORCE_DARK,
@@ -650,6 +652,7 @@ public final class ModuleSettingsHook {
                 "手动控制深色模式",
                 "已开启跟随系统",
                 "已恢复手动控制");
+        buildThemeColorSetting(activity, content, preferences);
         SplashSettingsController splashController =
                 new SplashSettingsController(activity, content);
         CONTROLLERS.put(activity, splashController);
@@ -1093,6 +1096,114 @@ public final class ModuleSettingsHook {
                     activity, preferences, toggle, summary,
                     enabledSummary, disabledSummary,
                     changeListenerRef[0]);
+        }
+    }
+
+    private static void buildThemeColorSetting(Activity activity, LinearLayout content,
+            SharedPreferences preferences) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(activity, 18), dp(activity, 16), dp(activity, 18), dp(activity, 16));
+        card.setBackground(roundedBackground(activity, Color.WHITE, 16, 1, 0xffdce5de));
+        card.setElevation(dp(activity, 1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(activity, 14);
+        content.addView(card, cardLp);
+
+        LinearLayout labels = new LinearLayout(activity);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(activity);
+        title.setText("主题配色（实验）");
+        title.setTextSize(17);
+        title.setTextColor(0xff18201b);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        labels.addView(title);
+
+        TextView summary = new TextView(activity);
+        summary.setText("适用于模块设置控件、主导航和已适配的首页及个人中心背景。");
+        summary.setTextSize(13);
+        summary.setTextColor(0xff536158);
+        LinearLayout.LayoutParams summaryLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        summaryLp.topMargin = dp(activity, 4);
+        labels.addView(summary, summaryLp);
+        card.addView(labels, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button choice = new Button(activity);
+        styleActionButton(choice, false);
+        setPaletteLabel(choice, activity, ThemeColorHook.readPalette(activity));
+        LinearLayout.LayoutParams choiceLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        choiceLp.setMarginStart(dp(activity, 12));
+        card.addView(choice, choiceLp);
+
+        View.OnClickListener openPicker = view ->
+                showThemeColorPicker(activity, content, preferences, choice);
+        card.setOnClickListener(openPicker);
+        choice.setOnClickListener(openPicker);
+    }
+
+    private static void showThemeColorPicker(Activity activity, LinearLayout content,
+            SharedPreferences preferences, Button choice) {
+        ThemeColorHook.Palette current = ThemeColorHook.readPalette(activity);
+        ThemeColorHook.Palette[] palettes = ThemeColorHook.Palette.values();
+        String[] names = new String[palettes.length];
+        for (int index = 0; index < palettes.length; index++) {
+            names[index] = palettes[index].label;
+        }
+        ArrayAdapter<String> options = new ArrayAdapter<>(activity,
+                android.R.layout.select_dialog_singlechoice, android.R.id.text1, names) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                View row = super.getView(position, convertView, parent);
+                TextView label = row.findViewById(android.R.id.text1);
+                if (label != null) {
+                    setPaletteLabel(label, activity, palettes[position]);
+                }
+                return row;
+            }
+        };
+        new AlertDialog.Builder(activity)
+                .setTitle("主题配色（实验）")
+                .setSingleChoiceItems(options, current.ordinal(), null)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("应用", (dialog, which) -> {
+                    int selected = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
+                    if (selected >= 0 && palettes[selected] != current) {
+                        ThemeColorHook.Palette palette = palettes[selected];
+                        ThemeColorHook.savePalette(preferences, palette);
+                        refreshSettingsPalette(content);
+                        setPaletteLabel(choice, activity, palette);
+                    }
+                })
+                .show();
+    }
+
+    private static void setPaletteLabel(TextView label, Activity activity,
+            ThemeColorHook.Palette palette) {
+        GradientDrawable swatch = new GradientDrawable();
+        swatch.setShape(GradientDrawable.OVAL);
+        swatch.setColor(palette.accent);
+        int size = dp(activity, 14);
+        swatch.setBounds(0, 0, size, size);
+        label.setText(palette.label);
+        label.setCompoundDrawablesRelative(swatch, null, null, null);
+        label.setCompoundDrawablePadding(dp(activity, 8));
+    }
+
+    private static void refreshSettingsPalette(View view) {
+        if (view instanceof Switch) {
+            styleSwitch((Switch) view);
+        } else if (view instanceof Button && ACCENT_ACTION_TAG.equals(view.getTag())) {
+            styleActionButton((Button) view, false);
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                refreshSettingsPalette(group.getChildAt(index));
+            }
         }
     }
 
@@ -2119,8 +2230,8 @@ public final class ModuleSettingsHook {
                 Color.WHITE, Color.parseColor("#747C76")
         }));
         toggle.setTrackTintList(new ColorStateList(states, new int[]{
-                Color.parseColor("#386A4D"),
-                Color.parseColor("#C2C9C3")
+                ThemeColorHook.readPalette(toggle.getContext()).accent,
+                0xffc2c9c3
         }));
     }
 
@@ -2128,15 +2239,24 @@ public final class ModuleSettingsHook {
         button.setAllCaps(false);
         button.setTextSize(14);
         button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setTextColor(destructive
-                ? Color.parseColor("#8C1D18")
-                : Color.parseColor("#1D5136"));
+        int textColor = 0xff8c1d18;
+        int fill = 0xfff9dedc;
+        if (!destructive) {
+            button.setTag(ACCENT_ACTION_TAG);
+            ThemeColorHook.Palette palette = ThemeColorHook.readPalette(button.getContext());
+            textColor = 0xff1d5136;
+            fill = 0xffd8e8dc;
+            if (palette != ThemeColorHook.Palette.ORIGINAL) {
+                int accent = palette.accent;
+                textColor = accent;
+                fill = Color.rgb(255 - (255 - Color.red(accent)) / 6,
+                        255 - (255 - Color.green(accent)) / 6,
+                        255 - (255 - Color.blue(accent)) / 6);
+            }
+        }
+        button.setTextColor(textColor);
         button.setBackground(roundedBackground(
-                (Activity) button.getContext(),
-                destructive
-                        ? Color.parseColor("#F9DEDC")
-                        : Color.parseColor("#D8E8DC"),
-                24, 0, Color.TRANSPARENT));
+                (Activity) button.getContext(), fill, 24, 0, Color.TRANSPARENT));
     }
 
     private static byte[] readFully(InputStream input, int maxBytes)

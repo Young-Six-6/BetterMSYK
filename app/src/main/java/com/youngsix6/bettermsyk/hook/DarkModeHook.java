@@ -52,6 +52,7 @@ public final class DarkModeHook {
     private static final String WISDOM_TEXT = "bettermsyk.wisdomText";
     private static final String RESULT_ICON_FILTER = "bettermsyk.resultIconFilter";
     private static final String TEACHER_HOME_ART = "bettermsyk.teacherHomeArt";
+    static final int TEACHER_ART_DIM = 0xff454d55;
     private static final String TEACHER_SHORTCUT_ART = "bettermsyk.teacherShortcutArt";
     private static final String TEACHER_HOME_TABS = "bettermsyk.teacherHomeTabs";
     private static final String TEACHER_RESULT_ROW = "bettermsyk.teacherResultRow";
@@ -128,6 +129,7 @@ public final class DarkModeHook {
                     if (param.getResult() instanceof View) {
                         View root = (View) param.getResult();
                         XposedHelpers.setAdditionalInstanceField(root, WISDOM_ROOT, Boolean.TRUE);
+                        root.post(() -> ThemeArtworkTint.markWisdom(root));
                         applyToViewTree(root, isEnabled(root.getContext()));
                         root.getViewTreeObserver().addOnPreDrawListener(() -> {
                             if (root.isShown()) {
@@ -285,6 +287,8 @@ public final class DarkModeHook {
                             return;
                         }
                         View card;
+                        ThemeArtworkTint.markLayout(item, layout);
+                        ThemeWidgetTint.apply(item, isEnabled(item.getContext()));
                         if ("fragment_teacher_main_new".equals(layout)) {
                             markTeacherHomeArtwork(item);
                         }
@@ -708,6 +712,9 @@ public final class DarkModeHook {
                 View currentDecor = activity.getWindow().getDecorView();
                 applyToViewTree(currentDecor, currentEnabled);
                 applyLoginPalette(activity, currentEnabled);
+                ThemeColorHook.applyNavigation(activity, currentEnabled);
+                ThemeArtworkTint.apply(activity, currentEnabled);
+                ThemeWidgetTint.apply(currentDecor, currentEnabled);
             }
         });
     }
@@ -871,7 +878,7 @@ public final class DarkModeHook {
                     && background.getConstantState() != null) {
                 Drawable dark = background.getConstantState()
                         .newDrawable(view.getResources()).mutate();
-                dark.setColorFilter(0xff454d55, PorterDuff.Mode.MULTIPLY);
+                dark.setColorFilter(TEACHER_ART_DIM, PorterDuff.Mode.MULTIPLY);
                 XposedHelpers.setAdditionalInstanceField(view, WISDOM_BACKGROUND, background);
                 view.setBackground(dark);
             } else if (background != null && (homeTabs || view.getClass().getName().equals(

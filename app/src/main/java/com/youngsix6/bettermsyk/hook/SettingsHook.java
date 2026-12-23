@@ -393,6 +393,10 @@ public final class SettingsHook {
         volumeToggle.setOnClickListener(listener);
         registerVolumeListener(
                 activity, volumeOff, volumeOn, volumeToggle);
+        // These rows are added after the activity's first theme pass. Apply
+        // the profile artwork tint now so their compound icons do not keep
+        // the host's green until the user leaves and returns to this page.
+        ThemeArtworkTint.apply(activity, DarkModeHook.isEnabled(activity));
         XposedBridge.log(TAG
                 + " hidden volume switch and tool entries injected.");
     }
