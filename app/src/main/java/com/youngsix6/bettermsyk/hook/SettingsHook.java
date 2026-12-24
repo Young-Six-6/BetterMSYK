@@ -39,6 +39,8 @@ public final class SettingsHook {
             "com.zdsoft.newsquirrel.android.activity.teacher.AboutMsykActivity";
     static final String EXTRA_OSS_TOOLKIT =
             "com.youngsix6.bettermsyk.extra.OSS_TOOLKIT";
+    static final String EXTRA_ACCOUNT_ID_TOOLKIT =
+            "com.youngsix6.bettermsyk.extra.ACCOUNT_ID_TOOLKIT";
     static final String EXTRA_MODULE_SETTINGS =
             "com.youngsix6.bettermsyk.extra.MODULE_SETTINGS";
     static final String EXTRA_MODULE_LOGS =
@@ -585,8 +587,12 @@ public final class SettingsHook {
         int ossClickAreaId = addHiddenPageEntry(
                 activity, parent, sIdViewAboutUs, "OSS ToolKit",
                 view -> openHiddenPage(activity, EXTRA_OSS_TOOLKIT));
+        int accountIdClickAreaId = addHiddenPageEntry(
+                activity, parent, ossClickAreaId, "AccountID 工具",
+                view -> openHiddenPage(
+                        activity, EXTRA_ACCOUNT_ID_TOOLKIT));
         int moduleSettingsClickAreaId = addHiddenPageEntry(
-                activity, parent, ossClickAreaId, "模块设置",
+                activity, parent, accountIdClickAreaId, "模块设置",
                 view -> openHiddenPage(
                         activity, EXTRA_MODULE_SETTINGS));
         rerouteOriginalChildrenBelow(

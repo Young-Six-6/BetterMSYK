@@ -70,6 +70,8 @@ public final class ModuleLogHook {
         return intent != null && (intent.getBooleanExtra(
                 SettingsHook.EXTRA_OSS_TOOLKIT, false)
                 || intent.getBooleanExtra(
+                SettingsHook.EXTRA_ACCOUNT_ID_TOOLKIT, false)
+                || intent.getBooleanExtra(
                 SettingsHook.EXTRA_MODULE_SETTINGS, false));
     }
 

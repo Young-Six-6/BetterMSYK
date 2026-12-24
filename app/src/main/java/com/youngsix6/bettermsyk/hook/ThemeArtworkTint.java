@@ -32,7 +32,8 @@ final class ThemeArtworkTint {
     private static final Map<View, Artwork> ARTWORK = new WeakHashMap<>();
     private static final Map<View, Boolean> MIXED_ARTWORK = new WeakHashMap<>();
     private static final Map<Drawable, AppliedTint> TINTS = new WeakHashMap<>();
-    private static final Map<ImageView, EmptyIllustration> EMPTY_ILLUSTRATIONS = new WeakHashMap<>();
+    private static final Map<ImageView, EmptyIllustration> EMPTY_ILLUSTRATIONS =
+            new WeakHashMap<>();
 
     private enum Tone {
         STUDENT_HEADER(0xff20c070, -1f, 1f, false),
@@ -210,7 +211,8 @@ final class ThemeArtworkTint {
             }
             return;
         }
-        if (!(view instanceof ImageView) || !(((ImageView) view).getDrawable() instanceof BitmapDrawable)) {
+        if (!(view instanceof ImageView)
+                || !(((ImageView) view).getDrawable() instanceof BitmapDrawable)) {
             return;
         }
         ImageView image = (ImageView) view;

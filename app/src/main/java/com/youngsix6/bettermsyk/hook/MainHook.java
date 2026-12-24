@@ -52,6 +52,7 @@ public class MainHook implements IXposedHookLoadPackage {
         HomeworkIdSearchHook.init(lpparam.classLoader);
         HomeworkBatchSubmitHook.init(lpparam.classLoader);
         OssToolkitHook.init(lpparam);
+        AccountIdToolHook.init(lpparam);
         ModuleSettingsHook.init(lpparam);
         CompactModeHook.init(lpparam);
         ForceExitHook.init(lpparam);
