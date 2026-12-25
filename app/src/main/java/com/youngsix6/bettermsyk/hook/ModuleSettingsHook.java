@@ -684,6 +684,55 @@ public final class ModuleSettingsHook {
 
         addSettingsSectionHeader(
                 activity, content,
+                "隐私设置",
+                "控制多任务预览、屏幕捕获、应用锁和退出账户验证密码。");
+        buildPrivacyPinSetting(activity, content);
+        buildTimePasswordSetting(activity, content);
+        buildVolumePasswordSetting(activity, content);
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                AppLockHook.KEY_ENABLED,
+                "应用锁",
+                "首次打开和超过宽限时间回到应用时验证当前密码",
+                "应用启动和切回时不要求验证密码",
+                "应用锁已开启",
+                "应用锁已关闭");
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                AppLockHook.KEY_AUTO_UNLOCK,
+                "密码正确后自动解锁",
+                "输入正确密码后自动通过，无需再按“解锁”",
+                "输入密码后需要手动按“解锁”",
+                "已开启密码自动解锁",
+                "已关闭密码自动解锁");
+        buildAppLockGraceTimeoutSetting(activity, content, preferences);
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                AppLockHook.KEY_REQUIRE_LOGOUT_PIN,
+                "退出账户验证密码",
+                "学生端和教师端确认退出账户后，额外验证当前密码",
+                "退出账户使用应用原有确认流程",
+                "退出账户密码验证已开启",
+                "退出账户密码验证已关闭");
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                RecentsPrivacyHook.KEY_HIDE_RECENTS,
+                "多任务隐藏",
+                RecentsPrivacyHook.enabledRecentsSummary(),
+                RecentsPrivacyHook.disabledRecentsSummary(),
+                "多任务预览隐藏已开启",
+                "多任务预览已恢复");
+        buildBooleanSwitchSetting(
+                activity, content, preferences,
+                RecentsPrivacyHook.KEY_BLOCK_CAPTURE,
+                "限制截图与录屏",
+                "通过 FLAG_SECURE 阻止截图、录屏及投屏捕获应用窗口；多任务预览也可能隐藏",
+                "允许系统截图、录屏和投屏；旧系统若开启多任务隐藏，仍会受 FLAG_SECURE 影响",
+                "截图、录屏和投屏限制已开启",
+                "截图、录屏和投屏限制已关闭");
+
+        addSettingsSectionHeader(
+                activity, content,
                 "其他",
                 "兼容性和特殊场景相关行为。");
         buildForceExitSetting(activity, content, preferences);
@@ -1048,10 +1097,41 @@ public final class ModuleSettingsHook {
         summary.setText(enabled ? enabledSummary : disabledSummary);
         CompoundButton.OnCheckedChangeListener[] changeListenerRef =
                 new CompoundButton.OnCheckedChangeListener[1];
+        boolean[] disableAuthorized = {false};
         changeListenerRef[0] = (buttonView, checked) -> {
             summary.setText(checked ? enabledSummary : disabledSummary);
             if (linkedSettings != null
                     && linkedSettings.isSyncing()) {
+                return;
+            }
+            boolean needsCredential = AppLockHook.KEY_ENABLED.equals(key)
+                    || AppLockHook.KEY_REQUIRE_LOGOUT_PIN.equals(key);
+            if (!checked && needsCredential && preferences.getBoolean(key, false)
+                    && AppLockHook.hasCredential(activity) && !disableAuthorized[0]) {
+                buttonView.setOnCheckedChangeListener(null);
+                buttonView.setChecked(true);
+                summary.setText(enabledSummary);
+                buttonView.setOnCheckedChangeListener(changeListenerRef[0]);
+                AppLockHook.confirmCredential(activity, "验证密码后关闭", () -> {
+                    disableAuthorized[0] = true;
+                    try {
+                        buttonView.setChecked(false);
+                    } finally {
+                        disableAuthorized[0] = false;
+                    }
+                });
+                return;
+            }
+            if (checked && needsCredential && !AppLockHook.hasCredential(activity)) {
+                buttonView.setOnCheckedChangeListener(null);
+                buttonView.setChecked(false);
+                summary.setText(disabledSummary);
+                buttonView.setOnCheckedChangeListener(changeListenerRef[0]);
+                AppLockHook.showPinEditor(activity, () -> {
+                    if (!activity.isFinishing()) {
+                        buttonView.setChecked(true);
+                    }
+                });
                 return;
             }
 
@@ -1067,6 +1147,13 @@ public final class ModuleSettingsHook {
                     editor.putBoolean(KEY_MULTI_USER_LOGIN, false);
                 }
                 editor.apply();
+                if (AppLockHook.KEY_ENABLED.equals(key)) {
+                    AppLockHook.onAppLockChanged(checked);
+                }
+                if (RecentsPrivacyHook.KEY_HIDE_RECENTS.equals(key)
+                        || RecentsPrivacyHook.KEY_BLOCK_CAPTURE.equals(key)) {
+                    RecentsPrivacyHook.apply(activity);
+                }
             }
             if (!saved) {
                 boolean actual = isDarkSwitch ? DarkModeHook.isEnabled(activity)
@@ -1103,6 +1190,236 @@ public final class ModuleSettingsHook {
                     enabledSummary, disabledSummary,
                     changeListenerRef[0]);
         }
+    }
+
+    private static void buildPrivacyPinSetting(
+            Activity activity, LinearLayout content) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(activity, 18), dp(activity, 16),
+                dp(activity, 18), dp(activity, 16));
+        card.setBackground(roundedBackground(
+                activity, Color.WHITE, 16, 1, Color.parseColor("#DCE5DE")));
+        card.setElevation(dp(activity, 1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(activity, 14);
+        content.addView(card, cardLp);
+
+        TextView title = new TextView(activity);
+        title.setText("固定 PIN");
+        title.setTextSize(17);
+        title.setTextColor(Color.parseColor("#18201B"));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView summary = new TextView(activity);
+        summary.setText(AppLockHook.pinSummary(activity));
+        summary.setTag("bettermsyk_privacy_pin_summary");
+        summary.setTextSize(13);
+        summary.setTextColor(Color.parseColor("#536158"));
+        summary.setLineSpacing(0, 1.12f);
+        LinearLayout.LayoutParams summaryLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        summaryLp.topMargin = dp(activity, 4);
+        card.addView(summary, summaryLp);
+        card.setOnClickListener(view -> AppLockHook.showPinEditor(activity,
+                () -> refreshPrivacyCredentialSummaries(content, activity)));
+    }
+
+    private static void buildTimePasswordSetting(
+            Activity activity, LinearLayout content) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(activity, 18), dp(activity, 16),
+                dp(activity, 18), dp(activity, 16));
+        card.setBackground(roundedBackground(
+                activity, Color.WHITE, 16, 1, Color.parseColor("#DCE5DE")));
+        card.setElevation(dp(activity, 1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(activity, 10);
+        content.addView(card, cardLp);
+
+        TextView title = new TextView(activity);
+        title.setText("时间公式密码");
+        title.setTextSize(17);
+        title.setTextColor(Color.parseColor("#18201B"));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView summary = new TextView(activity);
+        summary.setText(AppLockHook.timePasswordSummary(activity));
+        summary.setTag("bettermsyk_time_password_summary");
+        summary.setTextSize(13);
+        summary.setTextColor(Color.parseColor("#536158"));
+        summary.setLineSpacing(0, 1.12f);
+        LinearLayout.LayoutParams summaryLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        summaryLp.topMargin = dp(activity, 4);
+        card.addView(summary, summaryLp);
+
+        TextView explanation = new TextView(activity);
+        explanation.setText("按本地时间生成四位密码，仅适合防误触。切换前需验证当前密码（若已设置），并试输一次新密码。");
+        explanation.setTextSize(12);
+        explanation.setTextColor(Color.parseColor("#748177"));
+        explanation.setLineSpacing(0, 1.08f);
+        LinearLayout.LayoutParams explanationLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        explanationLp.topMargin = dp(activity, 6);
+        card.addView(explanation, explanationLp);
+
+        card.setOnClickListener(view -> AppLockHook.showTimePasswordEditor(activity,
+                () -> refreshPrivacyCredentialSummaries(content, activity)));
+    }
+
+    private static void buildVolumePasswordSetting(
+            Activity activity, LinearLayout content) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(activity, 18), dp(activity, 16),
+                dp(activity, 18), dp(activity, 16));
+        card.setBackground(roundedBackground(
+                activity, Color.WHITE, 16, 1, Color.parseColor("#DCE5DE")));
+        card.setElevation(dp(activity, 1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(activity, 10);
+        content.addView(card, cardLp);
+
+        TextView title = new TextView(activity);
+        title.setText("音量暗码");
+        title.setTextSize(17);
+        title.setTextColor(Color.parseColor("#18201B"));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView summary = new TextView(activity);
+        summary.setText(AppLockHook.volumePasswordSummary(activity));
+        summary.setTag("bettermsyk_volume_password_summary");
+        summary.setTextSize(13);
+        summary.setTextColor(Color.parseColor("#536158"));
+        summary.setLineSpacing(0, 1.12f);
+        LinearLayout.LayoutParams summaryLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        summaryLp.topMargin = dp(activity, 4);
+        card.addView(summary, summaryLp);
+
+        TextView explanation = new TextView(activity);
+        explanation.setText("切换前需验证当前密码（若已设置）。锁屏后显示纯白页面，按设置的音量键序列解锁。");
+        explanation.setTextSize(12);
+        explanation.setTextColor(Color.parseColor("#748177"));
+        explanation.setLineSpacing(0, 1.08f);
+        LinearLayout.LayoutParams explanationLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        explanationLp.topMargin = dp(activity, 6);
+        card.addView(explanation, explanationLp);
+
+        card.setOnClickListener(view -> AppLockHook.showVolumePasswordEditor(activity,
+                () -> refreshPrivacyCredentialSummaries(content, activity)));
+    }
+
+    private static void refreshPrivacyCredentialSummaries(
+            View root, Activity activity) {
+        if (root == null || activity == null) {
+            return;
+        }
+        Object tag = root.getTag();
+        if (root instanceof TextView) {
+            if ("bettermsyk_privacy_pin_summary".equals(tag)) {
+                ((TextView) root).setText(AppLockHook.pinSummary(activity));
+            } else if ("bettermsyk_time_password_summary".equals(tag)) {
+                ((TextView) root).setText(AppLockHook.timePasswordSummary(activity));
+            } else if ("bettermsyk_volume_password_summary".equals(tag)) {
+                ((TextView) root).setText(AppLockHook.volumePasswordSummary(activity));
+            }
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                refreshPrivacyCredentialSummaries(group.getChildAt(index), activity);
+            }
+        }
+    }
+
+    private static void buildAppLockGraceTimeoutSetting(
+            Activity activity, LinearLayout content,
+            SharedPreferences preferences) {
+        long[] values = {0L, 30_000L, 60_000L, 300_000L, 900_000L};
+        String[] labels = {"立即（后台后重新验证）", "30 秒", "1 分钟", "5 分钟", "15 分钟"};
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(activity, 18), dp(activity, 16),
+                dp(activity, 18), dp(activity, 16));
+        card.setBackground(roundedBackground(
+                activity, Color.WHITE, 16, 1, Color.parseColor("#DCE5DE")));
+        card.setElevation(dp(activity, 1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(activity, 14);
+        content.addView(card, cardLp);
+
+        TextView title = new TextView(activity);
+        title.setText("后台宽限时间");
+        title.setTextSize(17);
+        title.setTextColor(Color.parseColor("#18201B"));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView summary = new TextView(activity);
+        summary.setText("当前：" + AppLockHook.formatGraceTimeout(
+                AppLockHook.graceTimeoutMs(preferences))
+                + "；短暂的屏幕配置重建不触发重新验证");
+        summary.setTextSize(13);
+        summary.setTextColor(Color.parseColor("#536158"));
+        summary.setLineSpacing(0, 1.12f);
+        LinearLayout.LayoutParams summaryLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        summaryLp.topMargin = dp(activity, 4);
+        card.addView(summary, summaryLp);
+
+        card.setOnClickListener(view -> {
+            long current = AppLockHook.graceTimeoutMs(preferences);
+            int selected = 0;
+            for (int index = 0; index < values.length; index++) {
+                if (values[index] == current) {
+                    selected = index;
+                    break;
+                }
+            }
+            new AlertDialog.Builder(activity)
+                    .setTitle("后台宽限时间")
+                    .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                        long timeout = values[which];
+                        dialog.dismiss();
+                        Runnable save = () -> {
+                            preferences.edit()
+                                    .putLong(AppLockHook.KEY_GRACE_TIMEOUT_MS, timeout)
+                                    .apply();
+                            summary.setText("当前：" + AppLockHook.formatGraceTimeout(timeout)
+                                    + "；短暂的屏幕配置重建不触发重新验证");
+                        };
+                        if (timeout > current
+                                && preferences.getBoolean(AppLockHook.KEY_ENABLED, false)
+                                && AppLockHook.hasCredential(activity)) {
+                            AppLockHook.confirmCredential(activity, "验证密码后延长宽限", save);
+                        } else {
+                            save.run();
+                        }
+                    })
+                    .setNegativeButton("关闭", null)
+                    .show();
+        });
     }
 
     private static void buildThemeColorSetting(Activity activity, LinearLayout content,

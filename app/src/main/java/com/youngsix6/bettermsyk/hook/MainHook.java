@@ -43,6 +43,8 @@ public class MainHook implements IXposedHookLoadPackage {
         AboutDebugCodeHook.init(lpparam);
         ModuleLogHook.init(lpparam);
         DarkModeHook.init(lpparam.classLoader);
+        RecentsPrivacyHook.init();
+        AppLockHook.init(lpparam.classLoader);
         PortraitLayoutHook.init(lpparam.classLoader);
         SettingsHook.init(lpparam);
         LearningProjectCfgHook.init(lpparam);
